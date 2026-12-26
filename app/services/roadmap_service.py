@@ -1,12 +1,99 @@
 """
 Сервис построения и ведения персональных маршрутов к профессии (Критерий 2).
 """
+
 import uuid
-from datetime import datetime, timezone
-from typing import List, Optional, Dict, Any
-from app.models import Roadmap, RoadmapStep, CareerHypothesis
-from app.services.graph_service import graph_service
+from datetime import UTC, datetime
+
 from app.database import get_connection
+from app.models import Roadmap, RoadmapStep
+from app.services.graph_service import graph_service
+from app.services.opportunities import choices
+
+
+def actions(profession_id):
+    profession = graph_service.get_profession(profession_id)
+    return [
+        (
+            "Познакомься с профессией",
+            profession["short_description"]
+            + " Выпиши две задачи, которые хочешь попробовать.",
+        ),
+        (
+            "Обсуди пробу с наставником",
+            "Уточни, когда появится расписание. Пока можно перейти к мини-проекту.",
+        ),
+        (
+            "Подготовь мини-проект",
+            f"Выбери задачу по направлению «{profession['title']}». Опиши решение и обсуди его с наставником.",
+        ),
+        (
+            "Сравни пути обучения",
+            "Подходящих программ в каталоге нет. Обсуди с наставником, где ещё можно учиться.",
+        ),
+    ]
+
+
+def refresh(step, options, reason):
+    step.options = options
+    if step.status == "completed":
+        step.options = [o for o in options if o["id"] != step.trial_id]
+        return
+    if step.is_custom_by_counselor and step.trial_id:
+        # Не подменяем площадку, для которой наставник изменил задание.
+        selected = next((o for o in options if o["id"] == step.trial_id), None)
+    else:
+        selected = next(iter(options), None)
+    if not selected:
+        step.availability = (
+            reason
+            if not options
+            else "Исходная проба недоступна. Обсуди альтернативы с наставником."
+        )
+        step.trial_id = None
+        return
+    if step.stage_number == 2:
+        step.trial_id = selected["id"]
+    if not step.is_custom_by_counselor:
+        step.title = (
+            "Попробуй на практике — "
+            if step.stage_number == 2
+            else "Изучи программу — "
+        ) + selected["title"]
+        step.description = selected.get("description") or selected.get("level", "")
+        for key in (
+            "organization_id",
+            "organization_name",
+            "organization_city",
+            "organization_address",
+            "format",
+        ):
+            setattr(step, key, selected[key])
+
+
+def update_progress(conn, roadmap_id):
+    conn.execute(
+        """
+        UPDATE roadmaps SET progress_percentage=(
+            SELECT COALESCE(100 * SUM(status='completed') / COUNT(*),0) FROM roadmap_steps WHERE roadmap_id=?
+        ) WHERE id=?
+    """,
+        (roadmap_id, roadmap_id),
+    )
+
+
+def opened_roadmap(roadmap_id):
+    roadmap = RoadmapService.get_roadmap_by_id(roadmap_id)
+    with get_connection() as conn:
+        for step in roadmap.steps:
+            if step.stage_number == 2 and step.status != "completed":
+                conn.executemany(
+                    "INSERT OR IGNORE INTO offered_trials VALUES (?,?)",
+                    [(step.id, t["id"]) for t in step.options],
+                )
+        conn.commit()
+    return roadmap
+
 
 class RoadmapService:
     @staticmethod
@@ -18,13 +105,19 @@ class RoadmapService:
         with get_connection() as conn:
             cursor = conn.cursor()
             # Проверяем, есть ли уже маршрут
-            cursor.execute("SELECT id FROM roadmaps WHERE student_id = ? AND hypothesis_id = ?", (student_id, hypothesis_id))
+            cursor.execute(
+                "SELECT id FROM roadmaps WHERE student_id = ? AND hypothesis_id = ?",
+                (student_id, hypothesis_id),
+            )
             existing = cursor.fetchone()
             if existing:
-                return RoadmapService.get_roadmap_by_id(existing["id"])
+                return opened_roadmap(existing["id"])
 
             # Получаем гипотезу
-            cursor.execute("SELECT * FROM hypotheses WHERE id = ?", (hypothesis_id,))
+            cursor.execute(
+                "SELECT * FROM hypotheses WHERE id = ? AND student_id=?",
+                (hypothesis_id, student_id),
+            )
             hyp_row = cursor.fetchone()
             if not hyp_row:
                 raise ValueError(f"Гипотеза {hypothesis_id} не найдена")
@@ -32,124 +125,44 @@ class RoadmapService:
             profession_id = hyp_row["profession_id"]
             profession_title = hyp_row["profession_title"]
             roadmap_id = f"rm_{uuid.uuid4().hex[:8]}"
-            now = datetime.now(timezone.utc).isoformat()
+            now = datetime.now(UTC).isoformat()
 
             cursor.execute(
                 """
                 INSERT INTO roadmaps (id, student_id, hypothesis_id, profession_id, profession_title, progress_percentage, created_at)
                 VALUES (?, ?, ?, ?, ?, 0, ?)
                 """,
-                (roadmap_id, student_id, hypothesis_id, profession_id, profession_title, now)
+                (
+                    roadmap_id,
+                    student_id,
+                    hypothesis_id,
+                    profession_id,
+                    profession_title,
+                    now,
+                ),
             )
 
-            # Находим доступные профпробы и программы в Свердловской области для этой профессии
-            trials = graph_service.get_trials_for_profession(profession_id)
-            edu_programs = graph_service.get_edu_programs_for_profession(profession_id)
-
-            chosen_trial = trials[0] if trials else None
-            trial_org = graph_service.get_organization(chosen_trial["organization_id"]) if chosen_trial else None
-            chosen_edu = edu_programs[0] if edu_programs else None
-            edu_org = graph_service.get_organization(chosen_edu["organization_id"]) if chosen_edu else None
-
-            # Партнерское предприятие
-            partner_name = "Предприятия промышленного кластера СО"
-            if chosen_edu and chosen_edu.get("partner_companies"):
-                first_partner_org = graph_service.get_organization(chosen_edu["partner_companies"][0])
-                if first_partner_org:
-                    partner_name = first_partner_org["name"]
-
-            # Формируем 4 ключевых этапа (Критерий 2)
-            steps_data = [
-                {
-                    "stage": 1,
-                    "title": "Этап 1: Экспресс-знакомство с профессией и видеоразбор задач",
-                    "desc": f"Изучение реальных кейсов специалиста «{profession_title}», разбор типовых рабочих задач и онлайн-тест на базовые навыки.",
-                    "org_id": None,
-                    "org_name": "Платформа «Профессиональный навигатор»",
-                    "org_city": "Свердловская область",
-                    "org_addr": "Онлайн-модуль",
-                    "format": "онлайн",
-                    "trial_id": None,
-                    "status": "in_progress"
-                },
-                {
-                    "stage": 2,
-                    "title": f"Этап 2: Реальная профессиональная проба — {chosen_trial['title'] if chosen_trial else 'Очная проба'}",
-                    "desc": chosen_trial["description"] if chosen_trial else "Очное практическое занятие в лаборатории технопарка.",
-                    "org_id": trial_org["id"] if trial_org else None,
-                    "org_name": trial_org["name"] if trial_org else "Детский технопарк «Кванториум»",
-                    "org_city": trial_org["city"] if trial_org else "Екатеринбург",
-                    "org_addr": trial_org["address"] if trial_org else "г. Екатеринбург",
-                    "format": chosen_trial["format"] if chosen_trial else "очно в лаборатории",
-                    "trial_id": chosen_trial["id"] if chosen_trial else None,
-                    "status": "pending"
-                },
-                {
-                    "stage": 3,
-                    "title": "Этап 3: Практический проект в детском технопарке / IT-Кубе",
-                    "desc": f"Участие в проектной смене или регулярном инженерном кружке на базе площадки Свердловской области по треку «{profession_title}». Подготовка первого учебного проекта для защиты.",
-                    "org_id": trial_org["id"] if trial_org else None,
-                    "org_name": trial_org["name"] if trial_org else "Кванториум / IT-Куб",
-                    "org_city": trial_org["city"] if trial_org else "Свердловская область",
-                    "org_addr": trial_org["address"] if trial_org else "",
-                    "format": "проектный интенсив",
-                    "trial_id": None,
-                    "status": "pending"
-                },
-                {
-                    "stage": 4,
-                    "title": f"Этап 4: Профессиональная траектория — {chosen_edu['title'] if chosen_edu else 'Профильное образование'}",
-                    "desc": f"Выбор программы ({chosen_edu['level'] if chosen_edu else 'ВПО/СПО'}). Целевое обучение и карьерный трек в партнерстве с «{partner_name}».",
-                    "org_id": edu_org["id"] if edu_org else None,
-                    "org_name": edu_org["name"] if edu_org else "Ведущий ВУЗ/колледж СО",
-                    "org_city": edu_org["city"] if edu_org else "Екатеринбург",
-                    "org_addr": edu_org["address"] if edu_org else "",
-                    "format": "образовательная траектория",
-                    "trial_id": None,
-                    "status": "pending"
-                }
-            ]
-
-            steps: List[RoadmapStep] = []
-            for s in steps_data:
-                step_id = f"stp_{uuid.uuid4().hex[:8]}"
+            for stage, (title, description) in enumerate(actions(profession_id), 1):
                 cursor.execute(
                     """
-                    INSERT INTO roadmap_steps (id, roadmap_id, stage_number, title, description, organization_id, organization_name, organization_city, organization_address, format, trial_id, status, is_custom_by_counselor)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)
-                    """,
-                    (step_id, roadmap_id, s["stage"], s["title"], s["desc"], s["org_id"], s["org_name"], s["org_city"], s["org_addr"], s["format"], s["trial_id"], s["status"])
+                    INSERT INTO roadmap_steps(id,roadmap_id,stage_number,title,description,format,status)
+                    VALUES (?,?,?,?,?,?,?)
+                """,
+                    (
+                        "stp_" + uuid.uuid4().hex,
+                        roadmap_id,
+                        stage,
+                        title,
+                        description,
+                        "самостоятельно",
+                        "in_progress" if stage == 1 else "pending",
+                    ),
                 )
-                steps.append(RoadmapStep(
-                    id=step_id,
-                    roadmap_id=roadmap_id,
-                    stage_number=s["stage"],
-                    title=s["title"],
-                    description=s["desc"],
-                    organization_id=s["org_id"],
-                    organization_name=s["org_name"],
-                    organization_city=s["org_city"],
-                    organization_address=s["org_addr"],
-                    format=s["format"],
-                    trial_id=s["trial_id"],
-                    status=s["status"]
-                ))
-
             conn.commit()
-
-            return Roadmap(
-                id=roadmap_id,
-                student_id=student_id,
-                hypothesis_id=hypothesis_id,
-                profession_id=profession_id,
-                profession_title=profession_title,
-                steps=steps,
-                progress_percentage=0,
-                created_at=now
-            )
+        return opened_roadmap(roadmap_id)
 
     @staticmethod
-    def get_roadmap_by_id(roadmap_id: str) -> Optional[Roadmap]:
+    def get_roadmap_by_id(roadmap_id: str) -> Roadmap | None:
         """Получает полный маршрут со всеми шагами."""
         with get_connection() as conn:
             cursor = conn.cursor()
@@ -163,29 +176,36 @@ class RoadmapService:
                 SELECT * FROM roadmap_steps WHERE roadmap_id = ?
                 ORDER BY stage_number ASC, id ASC
                 """,
-                (roadmap_id,)
+                (roadmap_id,),
             )
             step_rows = cursor.fetchall()
-            steps = [
-                RoadmapStep(
-                    id=r["id"],
-                    roadmap_id=r["roadmap_id"],
-                    stage_number=r["stage_number"],
-                    title=r["title"],
-                    description=r["description"],
-                    organization_id=r["organization_id"],
-                    organization_name=r["organization_name"],
-                    organization_city=r["organization_city"],
-                    organization_address=r["organization_address"],
-                    format=r["format"],
-                    trial_id=r["trial_id"],
-                    status=r["status"],
-                    due_date=r["due_date"],
-                    is_custom_by_counselor=bool(r["is_custom_by_counselor"]),
-                    counselor_note=r["counselor_note"]
-                )
-                for r in step_rows
-            ]
+            steps = [RoadmapStep(**dict(row)) for row in step_rows]
+            trials, education, reason = choices(
+                conn, rm_row["student_id"], rm_row["profession_id"]
+            )
+            defaults = actions(rm_row["profession_id"])
+            for step in steps:
+                if step.status != "completed" and not step.is_custom_by_counselor:
+                    # Старый шаблон мог содержать вымышленные площадки.
+                    step.title, step.description = defaults[step.stage_number - 1]
+                    step.organization_id = step.organization_name = None
+                    step.organization_city = step.organization_address = None
+                    step.format = "самостоятельно"
+                    step.trial_id = None
+                if step.stage_number == 2:
+                    refresh(step, trials, reason)
+                    if step.status != "completed":
+                        for row in conn.execute(
+                            "SELECT trial_id FROM offered_trials WHERE step_id=?",
+                            (step.id,),
+                        ):
+                            trial = graph_service.vocational_trials.get(row[0])
+                            if trial and trial["id"] != step.trial_id:
+                                step.previous_trials.append(
+                                    {"id": trial["id"], "title": trial["title"]}
+                                )
+                elif step.stage_number == 4:
+                    refresh(step, education, "Нет подходящих программ")
 
             completed_count = sum(1 for s in steps if s.status == "completed")
             progress = int((completed_count / len(steps)) * 100) if steps else 0
@@ -198,36 +218,57 @@ class RoadmapService:
                 profession_title=rm_row["profession_title"],
                 steps=steps,
                 progress_percentage=progress,
-                created_at=rm_row["created_at"]
+                created_at=rm_row["created_at"],
             )
 
     @staticmethod
-    def get_roadmaps_for_student(student_id: str) -> List[Roadmap]:
+    def get_roadmaps_for_student(student_id: str) -> list[Roadmap]:
         """Возвращает все созданные маршруты для школьника."""
         with get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("SELECT id FROM roadmaps WHERE student_id = ? ORDER BY created_at DESC", (student_id,))
+            cursor.execute(
+                "SELECT id FROM roadmaps WHERE student_id = ? ORDER BY created_at DESC",
+                (student_id,),
+            )
             rows = cursor.fetchall()
             return [RoadmapService.get_roadmap_by_id(r["id"]) for r in rows if r]
 
     @staticmethod
-    def complete_step(step_id: str) -> Optional[RoadmapStep]:
+    def complete_step(step_id: str) -> RoadmapStep | None:
         """Отмечает шаг маршрута как завершенный и обновляет прогресс."""
         with get_connection() as conn:
             cursor = conn.cursor()
-            cursor.execute("UPDATE roadmap_steps SET status = 'completed' WHERE id = ?", (step_id,))
-            cursor.execute("SELECT roadmap_id FROM roadmap_steps WHERE id = ?", (step_id,))
+            cursor.execute(
+                "SELECT roadmap_id FROM roadmap_steps WHERE id = ?", (step_id,)
+            )
             row = cursor.fetchone()
             if not row:
                 return None
             roadmap_id = row["roadmap_id"]
 
-            # Пересчитываем прогресс
-            cursor.execute("SELECT status FROM roadmap_steps WHERE roadmap_id = ?", (roadmap_id,))
-            all_steps = cursor.fetchall()
-            completed = sum(1 for s in all_steps if s["status"] == "completed")
-            progress = int((completed / len(all_steps)) * 100) if all_steps else 0
-            cursor.execute("UPDATE roadmaps SET progress_percentage = ? WHERE id = ?", (progress, roadmap_id))
+            visible = next(
+                s
+                for s in RoadmapService.get_roadmap_by_id(roadmap_id).steps
+                if s.id == step_id
+            )
+            if visible.stage_number == 2:
+                raise ValueError("Для завершения пробы оставьте отзыв")
+            cursor.execute(
+                """UPDATE roadmap_steps SET status='completed',title=?,description=?,
+                organization_id=?,organization_name=?,organization_city=?,organization_address=?,format=?,trial_id=NULL
+                WHERE id=?""",
+                (
+                    visible.title,
+                    visible.description,
+                    visible.organization_id,
+                    visible.organization_name,
+                    visible.organization_city,
+                    visible.organization_address,
+                    visible.format,
+                    step_id,
+                ),
+            )
+            update_progress(conn, roadmap_id)
             conn.commit()
 
         # Возвращаем обновленный шаг

@@ -22,6 +22,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadDiagnosticSchema();
   initRatingStars();
   restoreSession();
+  document.getElementById('history').ontoggle = async event => {
+    if (!event.target.open) return;
+    const container = document.getElementById('older-routes');
+    container.replaceChildren();
+    const res = await fetch('/api/v1/roadmaps?student_id=' + encodeURIComponent(state.currentStudent.id));
+    const { data } = await res.json();
+    for (const route of data) {
+      if (state.hypotheses.some(h => h.id === route.hypothesis_id)) continue;
+      const button = document.createElement('button');
+      button.className = 'btn btn-outline btn-sm';
+      button.textContent = [route.profession_title, new Date(route.created_at).toLocaleString('ru-RU'), route.progress_percentage + '%'].join(' · ');
+      button.onclick = () => loadRoadmap(route.hypothesis_id);
+      container.append(button);
+    }
+    if (!container.childElementCount) container.textContent = 'Прошлых маршрутов пока нет.';
+  };
 });
 
 // Переключение ролей (Школьник, Наставник, Партнёр)
@@ -31,6 +47,7 @@ function switchRole(role) {
   document.querySelectorAll('.role-section').forEach(s => s.style.display = 'none');
 
   if (role === 'student') {
+    if (state.selectedHypothesis) loadRoadmap(state.selectedHypothesis.id, false);
     document.querySelectorAll('.role-tab')[0].classList.add('active');
     document.getElementById('role-student').style.display = 'block';
   } else if (role === 'counselor') {
@@ -51,6 +68,14 @@ async function loadDiagnosticSchema() {
     const json = await res.json();
     state.schema = json.data;
     renderChips();
+    for (const type of state.schema.holland_types) {
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = type.id;
+      const label = document.createElement('label');
+      label.append(input, ' ' + type.label);
+      document.getElementById('holland-chips').append(label);
+    }
   } catch (err) {
     console.error('Ошибка загрузки схемы:', err);
   }
@@ -130,10 +155,7 @@ async function handleDiagnosticSubmit(event) {
   const city = document.getElementById('diag-city').value;
   const grade = parseInt(document.getElementById('diag-grade').value, 10);
 
-  if (state.selectedInterests.size === 0) {
-    alert('Пожалуйста, выбери хотя бы 1-2 сферы интересов!');
-    return;
-  }
+  const travel = document.getElementById('diag-travel').value;
 
   const payload = {
     student_name: name,
@@ -141,7 +163,12 @@ async function handleDiagnosticSubmit(event) {
     grade: grade,
     selected_interests: Array.from(state.selectedInterests),
     klimov_preferences: Array.from(state.selectedKlimov),
-    holland_codes: ['I', 'R', 'C']
+    student_id: state.currentStudent?.id,
+    holland_codes: Array.from(document.querySelectorAll('#holland-chips input:checked'), el => el.value),
+    age: Number(document.getElementById('diag-age').value) || null,
+    can_travel: travel ? travel === 'yes' : null,
+    preferred_format: document.getElementById('diag-format').value,
+    education_level: document.getElementById('diag-level').value
   };
 
   try {
@@ -158,6 +185,8 @@ async function handleDiagnosticSubmit(event) {
 
     state.currentStudent = json.data.student;
     state.hypotheses = json.data.hypotheses;
+    state.selectedHypothesis = null;
+    state.activeRoadmap = null;
 
     renderHypotheses();
   } catch (err) {
@@ -192,9 +221,7 @@ function restoreSession() {
         state.selectedHypothesis = state.hypotheses[0];
       }
       renderHypotheses();
-      if (state.selectedHypothesis) {
-        loadRoadmap(state.selectedHypothesis.id, false);
-      }
+
     }
   } catch (err) {
     console.error('Ошибка восстановления сессии:', err);
@@ -301,7 +328,7 @@ function renderHypotheses() {
 
   // Автоматически подготавливаем маршрут для первой гипотезы при первичном входе (без скролла)
   if (state.hypotheses.length > 0 && !state.activeRoadmap) {
-    loadRoadmap(state.hypotheses[0].id, false);
+    loadRoadmap(state.selectedHypothesis.id, false);
   }
 }
 
@@ -344,10 +371,11 @@ function updateHypothesesSelection(selectedHypId) {
 }
 
 function resetDiagnostic() {
-  localStorage.removeItem('prof_nav_student');
-  localStorage.removeItem('prof_nav_hypotheses');
-  localStorage.removeItem('prof_nav_selected_hyp');
-  state.currentStudent = null;
+  document.getElementById('history').open = false;
+
+  document.getElementById('diag-name').value = state.currentStudent.name;
+  document.getElementById('diag-city').value = state.currentStudent.city;
+  document.getElementById('diag-grade').value = state.currentStudent.grade;
   state.hypotheses = [];
   state.selectedHypothesis = null;
   state.activeRoadmap = null;
@@ -369,7 +397,7 @@ async function loadRoadmap(hypothesisId, shouldScroll = true) {
     }
   }
 
-  state.selectedHypothesis = state.hypotheses.find(h => h.id === hypothesisId);
+  state.selectedHypothesis = state.hypotheses.find(h => h.id === hypothesisId) || { id: hypothesisId };
 
   try {
     const res = await fetch('/api/v1/roadmaps/generate', {
@@ -385,7 +413,9 @@ async function loadRoadmap(hypothesisId, shouldScroll = true) {
       alert('Ошибка формирования маршрута: ' + json.message);
       return;
     }
+    if (state.selectedHypothesis?.id !== hypothesisId) return;
     state.activeRoadmap = json.data;
+    state.selectedHypothesis.profession_title = json.data.profession_title;
     saveSession();
     renderRoadmap();
     updateHypothesesSelection(hypothesisId);
@@ -429,19 +459,41 @@ function renderRoadmap() {
         <div class="step-line"></div>
       </div>
       <div class="step-content">
-        <div class="step-title">${step.title}</div>
-        <div class="step-desc">${step.description}</div>
+        <div class="step-title">${escapeHtml(step.title)}</div>
+        <div class="step-desc">${escapeHtml(step.description)}</div>
         <div class="step-meta">
-          <span class="badge badge-org">🏢 ${step.organization_name || 'Свердловская область'}</span>
-          <span class="badge">📍 ${step.organization_city || 'Екатеринбург'}</span>
-          <span class="badge">Формат: ${step.format}</span>
+          <span class="badge badge-org">🏢 ${escapeHtml(step.organization_name || 'Самостоятельно')}</span>
+          <span class="badge">📍 ${escapeHtml(step.organization_city || 'Город не указан')}</span>
+          <span class="badge">Формат: ${escapeHtml(step.format)}</span>
           ${step.is_custom_by_counselor ? '<span class="badge badge-custom">🧑‍🏫 Добавлено наставником</span>' : ''}
         </div>
-        ${step.counselor_note ? `<div style="font-size: 0.8rem; background: #fef9c3; padding: 6px 10px; border-radius: 6px; margin-bottom: 8px;"><strong>Заметка наставника:</strong> ${step.counselor_note}</div>` : ''}
+        ${step.counselor_note ? `<div style="font-size: 0.8rem; background: #fef9c3; padding: 6px 10px; border-radius: 6px; margin-bottom: 8px;"><strong>Заметка наставника:</strong> ${escapeHtml(step.counselor_note)}</div>` : ''}
         <div class="step-action-box"></div>
       </div>
     `;
 
+    const details = stepEl.querySelector('.step-meta');
+    if (step.due_date) details.append('Срок — ' + step.due_date);
+    if (step.organization_address) details.append(step.organization_address);
+    if (step.availability) details.append(step.availability);
+    for (const [i, option] of step.options.entries()) {
+      const info = document.createElement('div');
+      info.className = 'opportunity';
+      info.textContent = [
+        i || isCompleted || (isTrialStep && step.trial_id !== option.id) ? 'Альтернатива' : 'Вариант',
+        option.title, option.organization_name, option.organization_city, option.organization_address,
+        option.format, option.level, option.available_slots?.join(', '),
+        option.is_demo ? 'Демо' : option.partner_verified ? 'Подтверждено' : 'Без подтверждения',
+        option.check.length ? 'Уточни у организатора — ' + option.check.join(', ') : ''
+      ].filter(Boolean).join(' · ');
+      if (/^https?:\/\//i.test(option.registration_url)) {
+        const link = document.createElement('a');
+        link.href = option.registration_url;
+        link.textContent = ' Регистрация';
+        info.append(link);
+      }
+      stepEl.querySelector('.step-action-box').before(info);
+    }
     const actionBox = stepEl.querySelector('.step-action-box');
     if (!isCompleted) {
       if (isTrialStep) {
@@ -450,7 +502,7 @@ function renderRoadmap() {
         btn.innerHTML = '🎯 Пройти пробу и оставить отзыв';
         btn.onclick = () => openFeedbackModal(step.id, step.trial_id, step.title);
         actionBox.appendChild(btn);
-      } else {
+      } else if (!step.availability || step.stage_number !== 2) {
         const btn = document.createElement('button');
         btn.className = 'btn btn-outline btn-sm';
         btn.innerHTML = '✓ Отметить выполнение';
@@ -461,6 +513,13 @@ function renderRoadmap() {
       actionBox.innerHTML = `<span style="color: var(--success); font-weight: 700; font-size: 0.85rem;">✓ Выполнено</span>`;
     }
 
+    for (const trial of step.previous_trials) {
+      const review = document.createElement('button');
+      review.className = 'btn btn-outline btn-sm';
+      review.textContent = 'Уже участвовал? Оставить отзыв — ' + trial.title;
+      review.onclick = () => openFeedbackModal(step.id, trial.id, trial.title);
+      actionBox.append(review);
+    }
     timeline.appendChild(stepEl);
   });
 }
@@ -470,6 +529,7 @@ async function completeGenericStep(stepId) {
   try {
     const res = await fetch(`/api/v1/roadmaps/steps/${stepId}/complete`, { method: 'POST' });
     const json = await res.json();
+    if (json.status !== 'success') return alert(json.message);
     if (json.status === 'success') {
       await loadRoadmap(state.selectedHypothesis.id, false);
       showToast('✓ Шаг маршрута отмечен выполненным');
@@ -526,6 +586,7 @@ async function handleFeedbackSubmit(event) {
       body: JSON.stringify(payload)
     });
     const json = await res.json();
+    if (json.status !== 'success') return alert(json.message);
     if (json.status === 'success') {
       closeFeedbackModal();
       showToast('✓ ' + json.data.message);
@@ -560,8 +621,8 @@ async function loadCounselorData() {
     students.forEach(st => {
       const tr = document.createElement('tr');
       tr.innerHTML = `
-        <td><strong>${st.name}</strong></td>
-        <td>${st.city}, ${st.grade} класс</td>
+        <td><strong>${escapeHtml(st.name)}</strong></td>
+        <td>${escapeHtml(st.city)}, ${st.grade} класс</td>
         <td>${st.hypotheses_count} гипотез</td>
         <td>${st.roadmaps_count} активных</td>
         <td>
@@ -573,11 +634,12 @@ async function loadCounselorData() {
           </div>
         </td>
         <td>
-          <button class="btn btn-outline btn-sm" onclick="openCounselorStudentDetails('${st.id}', '${escapeHtml(st.name)}')">
+          <button class="btn btn-outline btn-sm">
             👁 Маршруты
           </button>
         </td>
       `;
+      tr.querySelector('button').onclick = () => openCounselorStudentDetails(st.id, st.name);
       tbody.appendChild(tr);
     });
   } catch (err) {
@@ -603,8 +665,15 @@ async function openCounselorStudentDetails(studentId, name) {
       return;
     }
 
-    // Сохраняем первый roadmap_id для модалки добавления шага
-    document.getElementById('counselor-modal-roadmap-id').value = roadmaps[0].id;
+    state.counselorName = name;
+    for (const f of json.data.feedbacks) {
+      const note = document.createElement('p');
+      note.className = 'opportunity';
+      note.textContent = [f.profession_title, f.title, f.rating_interest + '/5', f.difficulty_level,
+        {yes:'Хочу продолжать', no:'Не хочу продолжать', doubt:'Сомневаюсь'}[f.future_readiness],
+        f.key_takeaway].join(' · ');
+      content.append(note);
+    }
 
     roadmaps.forEach(rm => {
       const rmDiv = document.createElement('div');
@@ -620,20 +689,32 @@ async function openCounselorStudentDetails(studentId, name) {
               </div>
               <div class="step-content">
                 <div style="display: flex; justify-content: space-between;">
-                  <span class="step-title">${s.title}</span>
+                  <span class="step-title">${escapeHtml(s.title)}</span>
                   <button class="btn btn-outline btn-sm" style="color: var(--danger); border-color: #fca5a5;" onclick="deleteCounselorStep('${s.id}')">Удалить</button>
                 </div>
-                <div class="step-desc">${s.description}</div>
+                <div class="step-desc">${escapeHtml(s.description)}</div>
                 <div class="step-meta">
-                  <span class="badge badge-org">🏢 ${s.organization_name || 'СО'}</span>
+                  <span class="badge badge-org">🏢 ${escapeHtml(s.organization_name)}</span>
                   ${s.is_custom_by_counselor ? '<span class="badge badge-custom">✏️ Задано профориентологом</span>' : ''}
                 </div>
-                ${s.counselor_note ? `<div style="font-size: 0.8rem; background: #fef9c3; padding: 4px 8px; border-radius: 6px;">Рекомендация: ${s.counselor_note}</div>` : ''}
+                ${s.counselor_note ? `<div style="font-size: 0.8rem; background: #fef9c3; padding: 4px 8px; border-radius: 6px;">Рекомендация: ${escapeHtml(s.counselor_note)}</div>` : ''}
               </div>
             </div>
           `).join('')}
         </div>
       `;
+      const add = document.createElement('button');
+      add.className = 'btn btn-primary btn-sm';
+      add.textContent = 'Добавить шаг';
+      add.onclick = () => openAddStepModal(rm);
+      rmDiv.querySelector('h4').after(add);
+      rmDiv.querySelectorAll('.timeline-step').forEach((el, i) => {
+        const edit = document.createElement('button');
+        edit.className = 'btn btn-outline btn-sm';
+        edit.textContent = 'Изменить';
+        edit.onclick = () => openAddStepModal(rm, rm.steps[i]);
+        el.querySelector('.step-content').append(edit);
+      });
       content.appendChild(rmDiv);
     });
   } catch (err) {
@@ -641,7 +722,19 @@ async function openCounselorStudentDetails(studentId, name) {
   }
 }
 
-function openAddStepModal() {
+function openAddStepModal(rm, step) {
+  state.editStep = step?.id;
+  document.getElementById('step-heading').textContent = (step ? 'Изменить шаг — ' : 'Добавить шаг — ') + rm.profession_title;
+  document.getElementById('counselor-modal-roadmap-id').value = rm.id;
+  document.getElementById('cs-step-title').value = step?.title || '';
+  document.getElementById('cs-step-desc').value = step?.description || '';
+  document.getElementById('cs-step-note').value = step?.counselor_note || '';
+  document.getElementById('cs-due').value = step?.due_date || '';
+  for (const key of ['org','city']) {
+    const field = document.getElementById('cs-step-' + key);
+    field.disabled = Boolean(step);
+    field.value = step?.[key === 'org' ? 'organization_name' : 'organization_city'] || '';
+  }
   document.getElementById('add-step-modal').style.display = 'flex';
 }
 
@@ -669,17 +762,20 @@ async function handleAddStepSubmit(event) {
   };
 
   try {
-    const res = await fetch('/api/v1/counselor/roadmaps/steps', {
-      method: 'POST',
+    payload.due_date = document.getElementById('cs-due').value;
+    const url = '/api/v1/counselor/roadmaps/steps';
+    const res = await fetch(state.editStep ? url + '/' + state.editStep : url, {
+      method: state.editStep ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
     });
     const json = await res.json();
     if (json.status === 'success') {
       closeAddStepModal();
-      alert('Персональный шаг успешно добавлен в маршрут школьника!');
-      openCounselorStudentDetails(state.counselorSelectedStudent, 'Школьник');
-    }
+      showToast('Шаг сохранён');
+      loadCounselorData();
+      openCounselorStudentDetails(state.counselorSelectedStudent, state.counselorName);
+    } else alert(json.message);
   } catch (err) {
     alert('Ошибка добавления шага: ' + err.message);
   }
@@ -691,8 +787,9 @@ async function deleteCounselorStep(stepId) {
     const res = await fetch(`/api/v1/counselor/roadmaps/steps/${stepId}`, { method: 'DELETE' });
     const json = await res.json();
     if (json.status === 'success') {
-      openCounselorStudentDetails(state.counselorSelectedStudent, 'Школьник');
-    }
+      loadCounselorData();
+      openCounselorStudentDetails(state.counselorSelectedStudent, state.counselorName);
+    } else alert(json.message);
   } catch (err) {
     alert('Ошибка удаления: ' + err.message);
   }
@@ -716,14 +813,14 @@ async function loadPartnerData() {
         <td><strong>${t.title}</strong><br><small style="color: var(--text-muted);">${t.profession_title}</small></td>
         <td>${t.organization_name}<br><small style="color: var(--text-muted);">${t.organization_city}</small></td>
         <td><span class="badge">${t.format}</span></td>
-        <td style="font-size: 0.8rem;">${slotsList || 'По запросу'}</td>
+        <td style="font-size: 0.8rem;">${slotsList || (t.is_active ? 'Нет будущих дат' : 'Неактивно')}</td>
         <td>
           <span class="status-dot ${isVerified ? 'dot-green' : 'dot-orange'}"></span>
-          ${isVerified ? `Актуально (проверено ${t.verification_date || 'недавно'})` : 'Требует подтверждения'}
+          ${t.is_demo ? 'Демо · ' : ''}${isVerified ? `Проверено в кабинете (проверено ${t.verification_date || 'недавно'})` : 'Требует подтверждения'}
         </td>
         <td>
           <div style="display: flex; flex-direction: column; gap: 4px;">
-            <button class="btn btn-outline btn-sm" onclick="verifyPartnerTrial('${t.id}')">
+            <button class="btn btn-outline btn-sm" onclick="verifyPartnerTrial('${t.id}', '${t.organization_id}')">
               ✓ Подтвердить
             </button>
             <button class="btn btn-outline btn-sm" onclick="addSlotPrompt('${t.id}')">
@@ -739,25 +836,25 @@ async function loadPartnerData() {
   }
 }
 
-async function verifyPartnerTrial(trialId) {
+async function verifyPartnerTrial(trialId, orgId) {
   try {
     const res = await fetch(`/api/v1/partner/trials/${trialId}/verify`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ org_id: 'org_partner' })
+      body: JSON.stringify({ org_id: orgId })
     });
     const json = await res.json();
     if (json.status === 'success') {
       alert('Данные актуализированы и подтверждены!');
       loadPartnerData();
-    }
+    } else alert(json.message);
   } catch (err) {
     alert('Ошибка подтверждения: ' + err.message);
   }
 }
 
 async function addSlotPrompt(trialId) {
-  const slot = prompt('Введите дату и время нового слота (например: 2026-12-10 15:00):', '2026-12-10 15:00');
+  const slot = prompt('Дата по Екатеринбургу (ГГГГ-ММ-ДД ЧЧ:ММ)');
   if (!slot) return;
 
   try {
@@ -770,7 +867,7 @@ async function addSlotPrompt(trialId) {
     if (json.status === 'success') {
       alert(json.data.message);
       loadPartnerData();
-    }
+    } else alert(json.message);
   } catch (err) {
     alert('Ошибка добавления слота: ' + err.message);
   }
@@ -778,6 +875,8 @@ async function addSlotPrompt(trialId) {
 
 function escapeHtml(str) {
   if (!str) return '';
-  return str.replace(/'/g, "\\'").replace(/"/g, '&quot;');
+  const el = document.createElement('div');
+  el.textContent = str;
+  return el.innerHTML;
 }
 

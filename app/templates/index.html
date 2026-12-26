@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Профессиональный навигатор | Свердловская область</title>
   <link rel="stylesheet" href="/static/css/styles.css">
 </head>
@@ -27,6 +27,7 @@
   </header>
 
   <main class="container">
+    <p class="card-subtitle">Деморежим без авторизации. Используйте вымышленные данные. Время указано по Екатеринбургу.</p>
 
     <!-- ==================== РОЛЬ 1: ШКОЛЬНИК ==================== -->
     <section id="role-student" class="role-section">
@@ -72,7 +73,7 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">Выбери сферы интересов (от 2 до 5)</label>
+            <label class="form-label">Выбери сферы интересов (необязательно)</label>
             <div id="interests-chips" class="chips-grid"></div>
           </div>
 
@@ -81,6 +82,21 @@
             <div id="klimov-chips" class="chips-grid"></div>
           </div>
 
+          <fieldset class="form-group">
+            <legend>Типы Голланда (RIASEC)</legend>
+            <p>Если результата нет, оставь список пустым.</p>
+            <div id="holland-chips"></div>
+          </fieldset>
+          <label>Возраст (необязательно)<input class="form-control" type="number" min="1" max="99" id="diag-age"></label>
+          <label>Поездки в другой город<select class="form-control" id="diag-travel">
+            <option value="">Пока не знаю</option><option value="yes">Могу ездить</option><option value="no">Не могу ездить</option>
+          </select></label>
+          <label>Предпочитаемый формат<select class="form-control" id="diag-format">
+            <option value="">Любой</option><option>очно</option><option>онлайн</option>
+          </select></label>
+          <label>Где хочется учиться<select class="form-control" id="diag-level">
+            <option value="">Пока не знаю</option><option>СПО</option><option>вуз</option>
+          </select></label>
           <button type="submit" class="btn btn-primary" style="margin-top: 10px;">
             🚀 Построить профессиональные гипотезы
           </button>
@@ -94,9 +110,13 @@
           <button class="btn btn-outline btn-sm" onclick="resetDiagnostic()">🔄 Пересдать</button>
         </div>
         <div class="card-subtitle">
-          ИИ сформировал 3–5 проверяемых гипотез с привязкой к предприятиям и ВУЗам региона. Выбери гипотезу, чтобы открыть персональный маршрут.
+          Процент показывает совпадение с ответами. Доступность площадок проверяется при открытии маршрута. Выбери гипотезу, чтобы открыть персональный маршрут.
         </div>
 
+        <details id="history">
+          <summary>Маршруты прошлых диагностик</summary>
+          <div id="older-routes"></div>
+        </details>
         <div id="hypotheses-list" class="hypotheses-list"></div>
       </div>
 
@@ -110,7 +130,7 @@
           </div>
         </div>
         <div class="card-subtitle" id="roadmap-card-subtitle">
-          Пошаговый трек проверки гипотезы через реальные площадки и пробы в Свердловской области.
+          Проверь условия участия у организатора. Предложение в маршруте не бронирует место.
         </div>
 
         <div id="roadmap-timeline" class="timeline"></div>
@@ -152,7 +172,7 @@
       <div id="counselor-student-details" class="card" style="display: none;">
         <div class="card-title">
           <span id="counselor-student-heading">Маршруты подопечного</span>
-          <button class="btn btn-primary btn-sm" onclick="openAddStepModal()">➕ Добавить персональный шаг</button>
+
         </div>
         <div id="counselor-student-content"></div>
       </div>
@@ -166,7 +186,7 @@
           <button class="btn btn-outline btn-sm" onclick="loadPartnerData()">🔄 Обновить</button>
         </div>
         <div class="card-subtitle">
-          Предприятия (СКБ Контур, ТМК, УГМК, ВСМПО) и технопарки актуализируют даты профессиональных проб, экскурсий и квот мест.
+          Добавь будущую дату пробы и проверь расписание в роли школьника.
         </div>
 
         <div style="overflow-x: auto;">
@@ -249,12 +269,13 @@
   <div id="add-step-modal" class="modal-overlay" style="display: none;">
     <div class="modal-content">
       <div class="card-title">
-        <span>➕ Добавить шаг в маршрут школьника</span>
+        <span id="step-heading"></span>
         <button class="btn btn-outline btn-sm" style="width: auto;" onclick="closeAddStepModal()">✕</button>
       </div>
 
       <form id="add-step-form" onsubmit="handleAddStepSubmit(event)">
         <input type="hidden" id="counselor-modal-roadmap-id">
+        <label>Срок<input type="date" id="cs-due" class="form-control"></label>
 
         <div class="form-group">
           <label class="form-label">Название шага / мероприятия</label>
@@ -268,12 +289,12 @@
 
         <div class="form-group">
           <label class="form-label">Организация в Свердловской области</label>
-          <input type="text" id="cs-step-org" class="form-control" value="УрФУ (ИРИТ-РТФ)">
+          <input type="text" id="cs-step-org" class="form-control" >
         </div>
 
         <div class="form-group">
           <label class="form-label">Город</label>
-          <input type="text" id="cs-step-city" class="form-control" value="Екатеринбург">
+          <input type="text" id="cs-step-city" class="form-control">
         </div>
 
         <div class="form-group">

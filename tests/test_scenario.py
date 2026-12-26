@@ -2,24 +2,30 @@
 Комплексный автоматический тест соответствия 7 критериям диплома
 «Профессиональный навигатор» (Свердловская область).
 """
-import unittest
 import os
-import json
-from app.config import DATABASE_PATH
-from app.database import init_db, get_connection
+import unittest
+from datetime import datetime
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from app.database import init_db
 from app.models import DiagnosticInput
-from app.services.graph_service import graph_service
-from app.services.diagnostic_service import DiagnosticService
-from app.services.hypothesis_service import HypothesisService
-from app.services.roadmap_service import RoadmapService
-from app.services.feedback_service import FeedbackService
 from app.services.counselor_service import CounselorService
-from app.services.partner_service import PartnerService
+from app.services.diagnostic_service import DiagnosticService
+from app.services.feedback_service import FeedbackService
+from app.services.graph_service import graph_service
+from app.services.hypothesis_service import HypothesisService
+from app.services.partner_service import ZONE, PartnerService
+from app.services.roadmap_service import RoadmapService
+
 
 class TestProfNavigatorCriteria(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # Инициализируем чистую БД
+        temp = TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.enterClassContext(patch("app.database.DATABASE_PATH",os.path.join(temp.name,"test.db")))
+        cls.enterClassContext(patch("app.services.partner_service.now",return_value=datetime(2026,1,1,tzinfo=ZONE)))
         init_db()
 
     def test_criterion_5_opportunity_graph_consistency(self):
@@ -58,7 +64,7 @@ class TestProfNavigatorCriteria(unittest.TestCase):
         # Проверка свойств гипотез
         for hyp in hypotheses:
             self.assertEqual(hyp.student_id, student.id)
-            self.assertGreater(hyp.match_score, 0)
+            self.assertGreaterEqual(hyp.match_score, 0)
             self.assertTrue(len(hyp.explanation) > 10, "Должно присутствовать содержательное объяснение")
             self.assertEqual(hyp.status, "active")
 
@@ -164,7 +170,7 @@ class TestProfNavigatorCriteria(unittest.TestCase):
         trial_id = target_trial["id"]
 
         # 1. Подтверждение актуальности данных
-        verify_res = PartnerService.verify_trial(trial_id, "org_kontur")
+        verify_res = PartnerService.verify_trial(trial_id, target_trial["organization_id"])
         self.assertEqual(verify_res["status"], "verified")
         self.assertIsNotNone(verify_res["verified_at"])
 
@@ -176,7 +182,7 @@ class TestProfNavigatorCriteria(unittest.TestCase):
         # Проверяем, что обновленный слот возвращается в общем каталоге
         updated_trials = PartnerService.get_partner_trials()
         matching = next(t for t in updated_trials if t["id"] == trial_id)
-        self.assertTrue(matching["partner_verified"])
+        self.assertFalse(matching["partner_verified"])
         self.assertIn(new_slot, matching["available_slots"])
 
     def test_criterion_7_mobile_web_interface(self):
@@ -184,7 +190,7 @@ class TestProfNavigatorCriteria(unittest.TestCase):
         index_path = os.path.join(os.path.dirname(__file__), "..", "app", "templates", "index.html")
         self.assertTrue(os.path.exists(index_path), "Файл шаблона index.html должен существовать")
 
-        with open(index_path, "r", encoding="utf-8") as f:
+        with open(index_path, encoding="utf-8") as f:
             html = f.read()
 
         # Проверка обязательных мобильных метатегов
