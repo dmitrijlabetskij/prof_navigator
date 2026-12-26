@@ -7,7 +7,7 @@ from app.services.graph_service import graph_service
 import uuid
 import json
 from datetime import datetime, timezone
-from typing import Dict, Any, List
+from typing import Dict, Any
 from app.models import DiagnosticInput, StudentProfile
 from app.database import get_connection
 

@@ -241,7 +241,8 @@
       "duration_hours": 2,
       "capacity_per_group": 15,
       "available_slots": ["2026-11-14T15:00:00", "2026-11-21T15:00:00", "2026-11-28T15:00:00"],
-      "partner_verified": true,
+      "is_demo": true,
+      "partner_verified": false,
       "verification_date": "2026-10-25"
     },
     {
@@ -254,7 +255,8 @@
       "duration_hours": 4,
       "capacity_per_group": 20,
       "available_slots": ["2026-11-18T14:00:00", "2026-12-02T14:00:00"],
-      "partner_verified": true,
+      "is_demo": true,
+      "partner_verified": false,
       "verification_date": "2026-10-27"
     },
     {
@@ -267,7 +269,8 @@
       "duration_hours": 3,
       "capacity_per_group": 12,
       "available_slots": ["2026-11-15T16:00:00", "2026-11-22T16:00:00"],
-      "partner_verified": true,
+      "is_demo": true,
+      "partner_verified": false,
       "verification_date": "2026-10-26"
     },
     {
@@ -280,7 +283,8 @@
       "duration_hours": 2.5,
       "capacity_per_group": 16,
       "available_slots": ["2026-11-17T13:00:00", "2026-11-24T13:00:00"],
-      "partner_verified": true,
+      "is_demo": true,
+      "partner_verified": false,
       "verification_date": "2026-10-24"
     },
     {
@@ -293,7 +297,8 @@
       "duration_hours": 3,
       "capacity_per_group": 10,
       "available_slots": ["2026-11-20T14:30:00"],
-      "partner_verified": true,
+      "is_demo": true,
+      "partner_verified": false,
       "verification_date": "2026-10-28"
     },
     {
@@ -306,7 +311,8 @@
       "duration_hours": 2,
       "capacity_per_group": 12,
       "available_slots": ["2026-11-19T16:00:00", "2026-11-26T16:00:00"],
-      "partner_verified": true,
+      "is_demo": true,
+      "partner_verified": false,
       "verification_date": "2026-10-25"
     },
     {
@@ -319,7 +325,8 @@
       "duration_hours": 2,
       "capacity_per_group": 15,
       "available_slots": ["2026-11-23T15:30:00"],
-      "partner_verified": true,
+      "is_demo": true,
+      "partner_verified": false,
       "verification_date": "2026-10-22"
     }
   ],
@@ -329,6 +336,7 @@
       "profession_id": "prof_backend_dev",
       "organization_id": "org_urfu",
       "title": "Программная инженерия (ИРИТ-РТФ УрФУ)",
+      "is_demo": true,
       "level": "Высшее образование (бакалавриат)",
       "partner_companies": ["org_kontur", "org_tmk_sinara"],
       "budget_places": 180,
@@ -339,6 +347,7 @@
       "profession_id": "prof_backend_dev",
       "organization_id": "org_urtk",
       "title": "09.02.07 Информационные системы и программирование (УРТК им. Попова)",
+      "is_demo": true,
       "level": "Среднее профессиональное образование (СПО)",
       "partner_companies": ["org_kontur"],
       "budget_places": 100,
@@ -349,6 +358,7 @@
       "profession_id": "prof_robotics_eng",
       "organization_id": "org_urfu",
       "title": "Мехатроника и робототехника (ИНМТ УрФУ)",
+      "is_demo": true,
       "level": "Высшее образование (бакалавриат)",
       "partner_companies": ["org_ugmk", "org_tmk_sinara"],
       "budget_places": 75,
@@ -359,6 +369,7 @@
       "profession_id": "prof_white_metallurgist",
       "organization_id": "org_pmk",
       "title": "Металлургия черных металлов (Федеральная программа «Профессионалитет»)",
+      "is_demo": true,
       "level": "Среднее профессиональное образование (СПО)",
       "partner_companies": ["org_tmk_sinara"],
       "budget_places": 90,
@@ -369,6 +380,7 @@
       "profession_id": "prof_titanium_engineer",
       "organization_id": "org_urfu",
       "title": "Материаловедение и технологии материалов (УрФУ)",
+      "is_demo": true,
       "level": "Высшее образование (бакалавриат/магистратура)",
       "partner_companies": ["org_vsmpo"],
       "budget_places": 50,
@@ -379,6 +391,7 @@
       "profession_id": "prof_biochemist",
       "organization_id": "org_ugmu",
       "title": "Фармация и промышленная биотехнология (УГМУ)",
+      "is_demo": true,
       "level": "Высшее образование (специалитет)",
       "partner_companies": ["org_medsintez"],
       "budget_places": 60,
@@ -389,6 +402,7 @@
       "profession_id": "prof_mining_gis",
       "organization_id": "org_uggu",
       "title": "Горное дело: Маркшейдерское дело и геоинформационные технологии (УГГУ)",
+      "is_demo": true,
       "level": "Высшее образование (специалитет 5.5 лет)",
       "partner_companies": ["org_ugmk"],
       "budget_places": 70,

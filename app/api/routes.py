@@ -15,6 +15,13 @@ from app.services.feedback_service import FeedbackService
 from app.services.counselor_service import CounselorService
 from app.services.partner_service import PartnerService
 
+async def json_body(request):
+    body = await request.json()
+    if not isinstance(body,dict):
+        raise ValueError("Ожидается объект JSON")
+    return body
+
+
 def json_ok(data=None, status_code=200):
     return JSONResponse({"status": "success", "data": data}, status_code=status_code)
 
@@ -40,7 +47,7 @@ async def submit_diagnostic(request: Request):
     Прием результатов диагностики и формирование 3–5 гипотез (Критерий 1).
     """
     try:
-        body = await request.json()
+        body = await json_body(request)
         diag_input = DiagnosticService.parse(body)
         student = DiagnosticService.register_or_get_student(
             diag_input.student_name.strip(), diag_input.city, diag_input.grade, body.get("student_id")
@@ -68,7 +75,7 @@ async def get_hypotheses(request: Request):
 async def generate_or_get_roadmap(request: Request):
     """Построение персонального маршрута по гипотезе (Критерий 2)."""
     try:
-        body = await request.json()
+        body = await json_body(request)
         student_id = body.get("student_id")
         hypothesis_id = body.get("hypothesis_id")
         if not student_id or not hypothesis_id:
@@ -96,12 +103,12 @@ async def complete_step(request: Request):
 async def submit_feedback(request: Request):
     """Прием обратной связи после пробы (Критерий 3)."""
     try:
-        body = await request.json()
+        body = await json_body(request)
         res = FeedbackService.submit_feedback(
             student_id=body["student_id"],
             step_id=body["step_id"],
             trial_id=body["trial_id"],
-            rating_interest=int(body["rating_interest"]),
+            rating_interest=body["rating_interest"],
             difficulty_level=body.get("difficulty_level", "нормально"),
             key_takeaway=body.get("key_takeaway", ""),
             future_readiness=body.get("future_readiness", "yes")
@@ -124,7 +131,7 @@ async def get_counselor_students(request: Request):
 async def get_counselor_student_roadmaps(request: Request):
     student_id = request.path_params.get("student_id")
     roadmaps = RoadmapService.get_roadmaps_for_student(student_id)
-    feedbacks = FeedbackService.get_feedbacks_for_student(student_id)
+    feedbacks = CounselorService.feedbacks(student_id)
     hypotheses = HypothesisService.get_hypotheses_for_student(student_id)
     return json_ok({
         "student_id": student_id,
@@ -135,7 +142,7 @@ async def get_counselor_student_roadmaps(request: Request):
 
 async def add_counselor_step(request: Request):
     try:
-        body = await request.json()
+        body = await json_body(request)
         step = CounselorService.add_custom_step_by_counselor(
             roadmap_id=body["roadmap_id"],
             title=body["title"],
@@ -152,7 +159,7 @@ async def add_counselor_step(request: Request):
 
 async def update_counselor_step(request: Request):
     step_id = request.path_params.get("step_id")
-    body = await request.json()
+    body = await json_body(request)
     success = CounselorService.update_step_by_counselor(
         step_id=step_id,
         title=body.get("title"),
@@ -180,14 +187,14 @@ async def get_partner_trials(request: Request):
 
 async def verify_partner_trial(request: Request):
     trial_id = request.path_params.get("trial_id")
-    body = await request.json()
+    body = await json_body(request)
     org_id = body.get("org_id", "org_default")
     result = PartnerService.verify_trial(trial_id, org_id)
     return json_ok(result)
 
 async def add_partner_slot(request: Request):
     trial_id = request.path_params.get("trial_id")
-    body = await request.json()
+    body = await json_body(request)
     slot = body.get("slot")
     if not slot:
         return json_err("Поле slot обязательно")

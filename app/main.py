@@ -8,6 +8,7 @@ from starlette.routing import Route, Mount
 from starlette.staticfiles import StaticFiles
 from app.config import BASE_DIR, DEBUG
 from app.api.routes import (
+    json_err,
     health_check,
     graph_stats,
     get_diagnostic_schema,
@@ -64,5 +65,8 @@ async def lifespan(app):
     init_db()
     yield
 
-app = Starlette(debug=DEBUG, routes=routes, lifespan=lifespan)
+async def invalid_input(request, exc):
+    return json_err(str(exc))
+
+app = Starlette(debug=DEBUG, routes=routes, lifespan=lifespan, exception_handlers={ValueError:invalid_input})
 
