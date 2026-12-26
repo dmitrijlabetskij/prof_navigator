@@ -55,10 +55,8 @@ class Navigation(unittest.TestCase):
         )
 
     def test_scoring(self):
-        for params in [{"holland_codes": ["A"]}, {"selected_interests": []}]:
-            data = self.diagnose(
-                selected_interests=[], holland_codes=params.get("holland_codes", [])
-            )
+        for codes in (["A"], []):
+            data = self.diagnose(selected_interests=[], holland_codes=codes)
             self.assertEqual([x["match_score"] for x in data["hypotheses"]], [0] * 4)
         social = self.diagnose(selected_interests=[], holland_codes=["S"])[
             "hypotheses"

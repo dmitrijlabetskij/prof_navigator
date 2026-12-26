@@ -3,9 +3,10 @@
 """
 
 from dataclasses import asdict
+from sqlite3 import IntegrityError, ProgrammingError
 
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import FileResponse, JSONResponse
 
 from app.config import BASE_DIR
 from app.services.counselor_service import CounselorService
@@ -17,10 +18,14 @@ from app.services.partner_service import PartnerService
 from app.services.roadmap_service import RoadmapService
 
 
+class InvalidBody(ValueError):
+    pass
+
+
 async def json_body(request):
     body = await request.json()
     if not isinstance(body, dict):
-        raise ValueError("Ожидается объект JSON")
+        raise InvalidBody("Ожидается объект JSON")
     return body
 
 
@@ -83,7 +88,9 @@ async def submit_diagnostic(request: Request):
                 "hypotheses": [asdict(h) for h in hypotheses],
             }
         )
-    except Exception as e:
+    except (IntegrityError, ProgrammingError):
+        return json_err("Проверьте параметры и идентификаторы")
+    except (ValueError, KeyError, TypeError) as e:
         return json_err(f"Ошибка при обработке диагностики: {e!s}")
 
 
@@ -111,7 +118,9 @@ async def generate_or_get_roadmap(request: Request):
             student_id, hypothesis_id
         )
         return json_ok(asdict(roadmap))
-    except Exception as e:
+    except (IntegrityError, ProgrammingError):
+        return json_err("Проверьте параметры и идентификаторы")
+    except (ValueError, KeyError, TypeError) as e:
         return json_err(f"Ошибка при формировании маршрута: {e!s}")
 
 
@@ -152,7 +161,9 @@ async def submit_feedback(request: Request):
                 "message": res["message"],
             }
         )
-    except Exception as e:
+    except (IntegrityError, ProgrammingError):
+        return json_err("Проверьте параметры и идентификаторы")
+    except (ValueError, KeyError, TypeError) as e:
         return json_err(f"Ошибка при сохранении обратной связи: {e!s}")
 
 
@@ -195,7 +206,9 @@ async def add_counselor_step(request: Request):
             due_date=body.get("due_date", ""),
         )
         return json_ok(asdict(step))
-    except Exception as e:
+    except (IntegrityError, ProgrammingError):
+        return json_err("Проверьте параметры и идентификаторы")
+    except (ValueError, KeyError, TypeError) as e:
         return json_err(f"Ошибка при добавлении шага наставником: {e!s}")
 
 
@@ -259,6 +272,4 @@ async def add_partner_slot(request: Request):
 
 async def serve_index(request: Request):
     index_file = BASE_DIR / "app" / "templates" / "index.html"
-    with open(index_file, encoding="utf-8") as f:
-        html = f.read()
-    return HTMLResponse(html)
+    return FileResponse(index_file)
