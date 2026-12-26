@@ -10,9 +10,9 @@ from app.database import init_db
 if __name__ == "__main__":
     init_db()
     print("=" * 65)
-    print("🚀 Запуск сервиса «Профессиональный навигатор» (Свердловская область)")
-    print(f"📡 Сервер доступен по адресу: http://localhost:{PORT}")
-    print(f"📱 Интерфейс оптимизирован для мобильных устройств и десктопа")
+    print("Запуск сервиса «Профессиональный навигатор» (Свердловская область)")
+    print(f"Сервер доступен по адресу: http://localhost:{PORT}")
+    print("Интерфейс оптимизирован для мобильных устройств и десктопа")
     print("=" * 65)
     uvicorn.run("app.main:app", host=HOST, port=PORT, reload=False)
 

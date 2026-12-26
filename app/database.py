@@ -11,6 +11,7 @@ from app.config import DATABASE_PATH
 @contextmanager
 def get_connection():
     conn = sqlite3.connect(DATABASE_PATH)
+    conn.execute("PRAGMA foreign_keys=ON")
     conn.row_factory = sqlite3.Row
     try:
         yield conn
@@ -120,7 +121,16 @@ def init_db():
         )
         """)
         
+        # Старые версии удаляли гипотезы, на которые ещё ссылаются маршруты.
+        cursor.execute("BEGIN IMMEDIATE")
+        if "diagnostic_id" not in {r["name"] for r in cursor.execute("PRAGMA table_info(hypotheses)")}:
+            cursor.execute("ALTER TABLE hypotheses ADD COLUMN diagnostic_id TEXT REFERENCES diagnostics(id)")
+            cursor.execute("""
+                INSERT OR IGNORE INTO hypotheses
+                (id,student_id,profession_id,profession_title,industry_id,industry_name,
+                 match_score,explanation,status,created_at)
+                SELECT hypothesis_id,student_id,profession_id,profession_title,'','Архив',
+                       0,'Исходная оценка не сохранилась','archived',created_at
+                FROM roadmaps WHERE hypothesis_id NOT IN (SELECT id FROM hypotheses)
+            """)
         conn.commit()
-
-# Инициализируем БД при импорте
-init_db()

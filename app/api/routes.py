@@ -41,25 +41,12 @@ async def submit_diagnostic(request: Request):
     """
     try:
         body = await request.json()
-        student_name = body.get("student_name", "Школьник").strip()
-        city = body.get("city", "Екатеринбург")
-        grade = int(body.get("grade", 9))
-        student_id = body.get("student_id")
-
-        student = DiagnosticService.register_or_get_student(student_name, city, grade, student_id)
-        
-        diag_input = DiagnosticInput(
-            student_name=student_name,
-            city=city,
-            grade=grade,
-            selected_interests=body.get("selected_interests", []),
-            klimov_preferences=body.get("klimov_preferences", []),
-            holland_codes=body.get("holland_codes", []),
-            notes=body.get("notes", "")
+        diag_input = DiagnosticService.parse(body)
+        student = DiagnosticService.register_or_get_student(
+            diag_input.student_name.strip(), diag_input.city, diag_input.grade, body.get("student_id")
         )
-
-        DiagnosticService.save_diagnostic(student.id, diag_input)
-        hypotheses = HypothesisService.generate_hypotheses(student.id, diag_input)
+        diagnostic_id = DiagnosticService.save_diagnostic(student.id, diag_input)
+        hypotheses = HypothesisService.generate_hypotheses(student.id, diag_input, diagnostic_id)
 
         return json_ok({
             "student": asdict(student),

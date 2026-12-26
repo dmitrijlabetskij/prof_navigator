@@ -1,6 +1,8 @@
 """
 Основной модуль приложения Starlette.
 """
+from contextlib import asynccontextmanager
+from app.database import init_db
 from starlette.applications import Starlette
 from starlette.routing import Route, Mount
 from starlette.staticfiles import StaticFiles
@@ -57,5 +59,10 @@ routes = [
     Mount("/static", app=StaticFiles(directory=str(BASE_DIR / "app" / "static")), name="static")
 ]
 
-app = Starlette(debug=DEBUG, routes=routes)
+@asynccontextmanager
+async def lifespan(app):
+    init_db()
+    yield
+
+app = Starlette(debug=DEBUG, routes=routes, lifespan=lifespan)
 

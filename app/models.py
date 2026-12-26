@@ -18,6 +18,10 @@ class DiagnosticInput:
     klimov_preferences: List[str]  # ['знаковая система', 'техника', 'природа', ...]
     holland_codes: List[str]  # ['I', 'R', 'C', ...]
     notes: Optional[str] = ""
+    age: Optional[int] = None
+    can_travel: Optional[bool] = None
+    preferred_format: str = ""
+    education_level: str = ""
 
 @dataclass
 class CareerHypothesis:
@@ -51,6 +55,8 @@ class RoadmapStep:
     due_date: Optional[str] = None
     is_custom_by_counselor: bool = False
     counselor_note: Optional[str] = None
+    options: List[Dict[str, Any]] = field(default_factory=list)
+    availability: str = ""
 
 @dataclass
 class Roadmap:
