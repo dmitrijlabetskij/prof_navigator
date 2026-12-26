@@ -2,19 +2,20 @@
 Сервис обработки профориентационной диагностики школьника.
 """
 
-from dataclasses import asdict
-from app.services.graph_service import graph_service
-import uuid
 import json
-from datetime import datetime, timezone
-from typing import Dict, Any
-from app.models import DiagnosticInput, StudentProfile
+import uuid
+from dataclasses import asdict
+from datetime import UTC, datetime
+from typing import Any
+
 from app.database import get_connection
+from app.models import DiagnosticInput, StudentProfile
+from app.services.graph_service import graph_service
 
 
 class DiagnosticService:
     @staticmethod
-    def get_diagnostic_schema() -> Dict[str, Any]:
+    def get_diagnostic_schema() -> dict[str, Any]:
         """Возвращает структуру формы диагностики для мобильного интерфейса."""
         return {
             "cities": [
@@ -75,13 +76,13 @@ class DiagnosticService:
 
     @staticmethod
     def register_or_get_student(
-        name: str, city: str, grade: int, student_id: str = None
+        name: str, city: str, grade: int, student_id: str | None = None
     ) -> StudentProfile:
         """Создает профиль школьника или получает существующий."""
         if not student_id:
             student_id = f"st_{uuid.uuid4().hex[:8]}"
 
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         with get_connection() as conn:
             cursor = conn.cursor()
             cursor.execute(
@@ -122,7 +123,7 @@ class DiagnosticService:
     def save_diagnostic(student_id: str, diag_input: DiagnosticInput) -> str:
         """Сохранение диагностической анкеты."""
         diag_id = f"diag_{uuid.uuid4().hex[:8]}"
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         data_json = json.dumps(asdict(diag_input), ensure_ascii=False)
 
         with get_connection() as conn:
@@ -137,7 +138,7 @@ class DiagnosticService:
     @staticmethod
     def parse(body):
         if not isinstance(body, dict):
-            raise ValueError("Ожидается объект JSON")
+            raise TypeError("Ожидается объект JSON")
         data = DiagnosticInput(
             **{
                 "selected_interests": [],
@@ -168,7 +169,7 @@ class DiagnosticService:
         ) or data.education_level not in ("", "СПО", "вуз"):
             raise ValueError("Неизвестный формат или уровень образования")
         if not isinstance(data.notes, str):
-            raise ValueError("Ожидается текст заметки")
+            raise TypeError("Ожидается текст заметки")
         tags = {
             tag
             for p in graph_service.professions.values()

@@ -1,6 +1,7 @@
 """Фильтрация и сортировка вариантов для конкретного ученика."""
 
 import json
+
 from app.services.graph_service import graph_service
 from app.services.partner_service import PartnerService
 

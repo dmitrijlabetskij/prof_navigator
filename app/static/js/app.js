@@ -22,6 +22,22 @@ document.addEventListener('DOMContentLoaded', async () => {
   await loadDiagnosticSchema();
   initRatingStars();
   restoreSession();
+  document.getElementById('history').ontoggle = async event => {
+    if (!event.target.open) return;
+    const container = document.getElementById('older-routes');
+    container.replaceChildren();
+    const res = await fetch('/api/v1/roadmaps?student_id=' + encodeURIComponent(state.currentStudent.id));
+    const { data } = await res.json();
+    for (const route of data) {
+      if (state.hypotheses.some(h => h.id === route.hypothesis_id)) continue;
+      const button = document.createElement('button');
+      button.className = 'btn btn-outline btn-sm';
+      button.textContent = [route.profession_title, new Date(route.created_at).toLocaleString('ru-RU'), route.progress_percentage + '%'].join(' · ');
+      button.onclick = () => loadRoadmap(route.hypothesis_id);
+      container.append(button);
+    }
+    if (!container.childElementCount) container.textContent = 'Прошлых маршрутов пока нет.';
+  };
 });
 
 // Переключение ролей (Школьник, Наставник, Партнёр)
@@ -169,6 +185,8 @@ async function handleDiagnosticSubmit(event) {
 
     state.currentStudent = json.data.student;
     state.hypotheses = json.data.hypotheses;
+    state.selectedHypothesis = null;
+    state.activeRoadmap = null;
 
     renderHypotheses();
   } catch (err) {
@@ -353,9 +371,8 @@ function updateHypothesesSelection(selectedHypId) {
 }
 
 function resetDiagnostic() {
-  localStorage.removeItem('prof_nav_student');
-  localStorage.removeItem('prof_nav_hypotheses');
-  localStorage.removeItem('prof_nav_selected_hyp');
+  document.getElementById('history').open = false;
+
   document.getElementById('diag-name').value = state.currentStudent.name;
   document.getElementById('diag-city').value = state.currentStudent.city;
   document.getElementById('diag-grade').value = state.currentStudent.grade;
@@ -380,7 +397,7 @@ async function loadRoadmap(hypothesisId, shouldScroll = true) {
     }
   }
 
-  state.selectedHypothesis = state.hypotheses.find(h => h.id === hypothesisId);
+  state.selectedHypothesis = state.hypotheses.find(h => h.id === hypothesisId) || { id: hypothesisId };
 
   try {
     const res = await fetch('/api/v1/roadmaps/generate', {
@@ -398,6 +415,7 @@ async function loadRoadmap(hypothesisId, shouldScroll = true) {
     }
     if (state.selectedHypothesis?.id !== hypothesisId) return;
     state.activeRoadmap = json.data;
+    state.selectedHypothesis.profession_title = json.data.profession_title;
     saveSession();
     renderRoadmap();
     updateHypothesesSelection(hypothesisId);
@@ -484,7 +502,7 @@ function renderRoadmap() {
         btn.innerHTML = '🎯 Пройти пробу и оставить отзыв';
         btn.onclick = () => openFeedbackModal(step.id, step.trial_id, step.title);
         actionBox.appendChild(btn);
-      } else {
+      } else if (!step.availability || step.stage_number !== 2) {
         const btn = document.createElement('button');
         btn.className = 'btn btn-outline btn-sm';
         btn.innerHTML = '✓ Отметить выполнение';
@@ -495,6 +513,13 @@ function renderRoadmap() {
       actionBox.innerHTML = `<span style="color: var(--success); font-weight: 700; font-size: 0.85rem;">✓ Выполнено</span>`;
     }
 
+    for (const trial of step.previous_trials) {
+      const review = document.createElement('button');
+      review.className = 'btn btn-outline btn-sm';
+      review.textContent = 'Уже участвовал? Оставить отзыв — ' + trial.title;
+      review.onclick = () => openFeedbackModal(step.id, trial.id, trial.title);
+      actionBox.append(review);
+    }
     timeline.appendChild(stepEl);
   });
 }
@@ -504,6 +529,7 @@ async function completeGenericStep(stepId) {
   try {
     const res = await fetch(`/api/v1/roadmaps/steps/${stepId}/complete`, { method: 'POST' });
     const json = await res.json();
+    if (json.status !== 'success') return alert(json.message);
     if (json.status === 'success') {
       await loadRoadmap(state.selectedHypothesis.id, false);
       showToast('✓ Шаг маршрута отмечен выполненным');

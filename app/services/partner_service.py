@@ -4,6 +4,7 @@ import json
 import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
+
 from app.database import get_connection
 from app.services.graph_service import graph_service
 
@@ -108,7 +109,7 @@ class PartnerService:
                 (trial_id, org_id, stamp),
             )
             conn.commit()
-        return dict(trial_id=trial_id, status="verified", verified_at=stamp)
+        return {"trial_id": trial_id, "status": "verified", "verified_at": stamp}
 
     @staticmethod
     def add_trial_slot(trial_id, new_slot_datetime):
@@ -138,6 +139,6 @@ class PartnerService:
                 (trial_id, trial["organization_id"], json.dumps(extras + new)),
             )
             conn.commit()
-        return dict(
-            trial_id=trial_id, slots=sorted(current + new), message="Дата добавлена"
-        )
+        return {
+            "trial_id": trial_id, "slots": sorted(current + new), "message": "Дата добавлена"
+        }

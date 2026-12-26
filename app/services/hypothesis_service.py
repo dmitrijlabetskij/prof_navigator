@@ -2,6 +2,7 @@
 
 import uuid
 from dataclasses import asdict
+
 from app.database import get_connection
 from app.models import CareerHypothesis
 from app.services.graph_service import graph_service

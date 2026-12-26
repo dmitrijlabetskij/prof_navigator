@@ -110,9 +110,13 @@
           <button class="btn btn-outline btn-sm" onclick="resetDiagnostic()">🔄 Пересдать</button>
         </div>
         <div class="card-subtitle">
-          ИИ сформировал 3–5 проверяемых гипотез с привязкой к предприятиям и ВУЗам региона. Выбери гипотезу, чтобы открыть персональный маршрут.
+          Процент показывает совпадение с ответами. Доступность площадок проверяется при открытии маршрута. Выбери гипотезу, чтобы открыть персональный маршрут.
         </div>
 
+        <details id="history">
+          <summary>Маршруты прошлых диагностик</summary>
+          <div id="older-routes"></div>
+        </details>
         <div id="hypotheses-list" class="hypotheses-list"></div>
       </div>
 
@@ -126,7 +130,7 @@
           </div>
         </div>
         <div class="card-subtitle" id="roadmap-card-subtitle">
-          Пошаговый трек проверки гипотезы через реальные площадки и пробы в Свердловской области.
+          Проверь условия участия у организатора. Предложение в маршруте не бронирует место.
         </div>
 
         <div id="roadmap-timeline" class="timeline"></div>
@@ -182,7 +186,7 @@
           <button class="btn btn-outline btn-sm" onclick="loadPartnerData()">🔄 Обновить</button>
         </div>
         <div class="card-subtitle">
-          Предприятия (СКБ Контур, ТМК, УГМК, ВСМПО) и технопарки актуализируют даты профессиональных проб, экскурсий и квот мест.
+          Добавь будущую дату пробы и проверь расписание в роли школьника.
         </div>
 
         <div style="overflow-x: auto;">

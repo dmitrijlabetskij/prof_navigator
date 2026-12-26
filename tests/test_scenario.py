@@ -2,21 +2,22 @@
 Комплексный автоматический тест соответствия 7 критериям диплома
 «Профессиональный навигатор» (Свердловская область).
 """
-import unittest
 import os
+import unittest
+from datetime import datetime
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from datetime import datetime
-from app.services.partner_service import ZONE
-from app.database import init_db, get_connection
+
+from app.database import init_db
 from app.models import DiagnosticInput
-from app.services.graph_service import graph_service
-from app.services.diagnostic_service import DiagnosticService
-from app.services.hypothesis_service import HypothesisService
-from app.services.roadmap_service import RoadmapService
-from app.services.feedback_service import FeedbackService
 from app.services.counselor_service import CounselorService
-from app.services.partner_service import PartnerService
+from app.services.diagnostic_service import DiagnosticService
+from app.services.feedback_service import FeedbackService
+from app.services.graph_service import graph_service
+from app.services.hypothesis_service import HypothesisService
+from app.services.partner_service import ZONE, PartnerService
+from app.services.roadmap_service import RoadmapService
+
 
 class TestProfNavigatorCriteria(unittest.TestCase):
     @classmethod
@@ -189,7 +190,7 @@ class TestProfNavigatorCriteria(unittest.TestCase):
         index_path = os.path.join(os.path.dirname(__file__), "..", "app", "templates", "index.html")
         self.assertTrue(os.path.exists(index_path), "Файл шаблона index.html должен существовать")
 
-        with open(index_path, "r", encoding="utf-8") as f:
+        with open(index_path, encoding="utf-8") as f:
             html = f.read()
 
         # Проверка обязательных мобильных метатегов

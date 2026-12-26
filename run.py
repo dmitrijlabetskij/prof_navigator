@@ -4,6 +4,7 @@
 Запускает ASGI сервер на порту 8000.
 """
 import uvicorn
+
 from app.config import HOST, PORT
 from app.database import init_db
 

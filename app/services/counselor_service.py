@@ -4,9 +4,10 @@
 """
 
 import uuid
-from typing import List, Dict, Any, Optional
-from app.models import RoadmapStep
+from typing import Any
+
 from app.database import get_connection
+from app.models import RoadmapStep
 from app.services.roadmap_service import RoadmapService, update_progress
 
 
@@ -14,7 +15,7 @@ class CounselorService:
     @staticmethod
     def get_assigned_students(
         counselor_id: str = "counselor_default",
-    ) -> List[Dict[str, Any]]:
+    ) -> list[dict[str, Any]]:
         """Возвращает список прикрепленных школьников с их текущими статусами."""
         with get_connection() as conn:
             cursor = conn.cursor()
@@ -107,10 +108,10 @@ class CounselorService:
     @staticmethod
     def update_step_by_counselor(
         step_id: str,
-        title: Optional[str] = None,
-        description: Optional[str] = None,
-        counselor_note: Optional[str] = None,
-        due_date: Optional[str] = None,
+        title: str | None = None,
+        description: str | None = None,
+        counselor_note: str | None = None,
+        due_date: str | None = None,
     ) -> bool:
         """Профориентолог корректирует параметры любого существующего шага."""
         with get_connection() as conn:

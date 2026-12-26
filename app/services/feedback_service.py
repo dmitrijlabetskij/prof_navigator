@@ -3,10 +3,12 @@
 """
 
 import uuid
-from datetime import datetime, timezone
-from typing import Dict, Any
-from app.models import TrialFeedback
+from datetime import UTC, datetime
+from typing import Any
+
 from app.database import get_connection
+from app.models import TrialFeedback
+from app.services.graph_service import graph_service
 from app.services.roadmap_service import RoadmapService, update_progress
 
 
@@ -20,13 +22,13 @@ class FeedbackService:
         difficulty_level: str,
         key_takeaway: str,
         future_readiness: str,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Сохраняет обратную связь после профессиональной пробы (Критерий 3)
         и пересчитывает статус соответствующей профессиональной гипотезы.
         """
         fb_id = f"fb_{uuid.uuid4().hex[:8]}"
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
 
         if (
             type(rating_interest) is not int
@@ -49,7 +51,18 @@ class FeedbackService:
             roadmap = RoadmapService.get_roadmap_by_id(row["id"])
             step = next(s for s in roadmap.steps if s.id == step_id)
             if step.trial_id != trial_id:
-                raise ValueError("Проба изменилась. Обновите маршрут.")
+                if not any(t["id"] == trial_id for t in step.previous_trials):
+                    raise ValueError("Проба не предлагалась в этом маршруте")
+                trial = graph_service.vocational_trials[trial_id]
+                org = graph_service.get_organization(trial["organization_id"])
+                if not step.is_custom_by_counselor:
+                    step.title = trial["title"]
+                    step.description = trial["description"]
+                step.organization_id = org["id"]
+                step.organization_name = org["name"]
+                step.organization_city = org["city"]
+                step.organization_address = org.get("address")
+                step.format = trial["format"]
             cursor.execute(
                 """UPDATE roadmap_steps SET status='completed',trial_id=?,title=?,description=?,
                 organization_id=?,organization_name=?,organization_city=?,organization_address=?,format=?

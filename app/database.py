@@ -1,12 +1,12 @@
 """
 База данных SQLite для хранения состояния пользователей, гипотез, маршрутов и рефлексии.
 """
+
 import sqlite3
-import json
-from pathlib import Path
-from typing import List, Optional, Dict, Any
 from contextlib import contextmanager
+
 from app.config import DATABASE_PATH
+
 
 @contextmanager
 def get_connection():
@@ -18,11 +18,12 @@ def get_connection():
     finally:
         conn.close()
 
+
 def init_db():
     """Инициализация схемы БД."""
     with get_connection() as conn:
         cursor = conn.cursor()
-        
+
         cursor.execute("""
         CREATE TABLE IF NOT EXISTS students (
             id TEXT PRIMARY KEY,
@@ -120,11 +121,24 @@ def init_db():
             custom_slots_json TEXT
         )
         """)
-        
+
+        cursor.execute("""
+        CREATE TABLE IF NOT EXISTS offered_trials (
+            step_id TEXT REFERENCES roadmap_steps(id) ON DELETE CASCADE,
+            trial_id TEXT NOT NULL,
+            PRIMARY KEY(step_id,trial_id)
+        )
+        """)
         # Старые версии удаляли гипотезы, на которые ещё ссылаются маршруты.
         cursor.execute("BEGIN IMMEDIATE")
-        if "diagnostic_id" not in {r["name"] for r in cursor.execute("PRAGMA table_info(hypotheses)")}:
-            cursor.execute("ALTER TABLE hypotheses ADD COLUMN diagnostic_id TEXT REFERENCES diagnostics(id)")
+        if "diagnostic_id" not in {
+            r["name"] for r in cursor.execute("PRAGMA table_info(hypotheses)")
+        }:
+            cursor.execute("""INSERT OR IGNORE INTO offered_trials SELECT id,trial_id FROM roadmap_steps
+                WHERE stage_number=2 AND trial_id IS NOT NULL""")
+            cursor.execute(
+                "ALTER TABLE hypotheses ADD COLUMN diagnostic_id TEXT REFERENCES diagnostics(id)"
+            )
             cursor.execute("""
                 INSERT OR IGNORE INTO hypotheses
                 (id,student_id,profession_id,profession_title,industry_id,industry_name,

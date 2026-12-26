@@ -4,23 +4,25 @@
 и предоставление сущностей для алгоритмов маршрутизации.
 """
 import json
-from typing import Dict, List, Optional, Any
+from typing import Any
+
 from app.config import GRAPH_DATA_PATH
+
 
 class OpportunityGraphService:
     def __init__(self, data_path=GRAPH_DATA_PATH):
         self.data_path = data_path
-        self._raw_data: Dict[str, Any] = {}
-        self.industries: Dict[str, Dict] = {}
-        self.professions: Dict[str, Dict] = {}
-        self.organizations: Dict[str, Dict] = {}
-        self.vocational_trials: Dict[str, Dict] = {}
-        self.educational_programs: Dict[str, Dict] = {}
+        self._raw_data: dict[str, Any] = {}
+        self.industries: dict[str, dict] = {}
+        self.professions: dict[str, dict] = {}
+        self.organizations: dict[str, dict] = {}
+        self.vocational_trials: dict[str, dict] = {}
+        self.educational_programs: dict[str, dict] = {}
         self.load_graph()
 
     def load_graph(self):
         """Загрузка и индексация графа из JSON-файла."""
-        with open(self.data_path, "r", encoding="utf-8") as f:
+        with open(self.data_path, encoding="utf-8") as f:
             self._raw_data = json.load(f)
 
         self.industries = {item["id"]: item for item in self._raw_data.get("industries", [])}
@@ -29,7 +31,7 @@ class OpportunityGraphService:
         self.vocational_trials = {item["id"]: item for item in self._raw_data.get("vocational_trials", [])}
         self.educational_programs = {item["id"]: item for item in self._raw_data.get("educational_programs", [])}
 
-    def validate_graph_consistency(self) -> Dict[str, Any]:
+    def validate_graph_consistency(self) -> dict[str, Any]:
         """
         Проверка согласованности графа возможностей (Критерий 5):
         - Все профессии принадлежат существующим отраслям;
@@ -73,22 +75,22 @@ class OpportunityGraphService:
             }
         }
 
-    def get_profession(self, profession_id: str) -> Optional[Dict]:
+    def get_profession(self, profession_id: str) -> dict | None:
         return self.professions.get(profession_id)
 
-    def get_organization(self, organization_id: str) -> Optional[Dict]:
+    def get_organization(self, organization_id: str) -> dict | None:
         return self.organizations.get(organization_id)
 
-    def get_trials_for_profession(self, profession_id: str) -> List[Dict]:
+    def get_trials_for_profession(self, profession_id: str) -> list[dict]:
         return [t for t in self.vocational_trials.values() if t["profession_id"] == profession_id]
 
-    def get_trials_for_organization(self, organization_id: str) -> List[Dict]:
+    def get_trials_for_organization(self, organization_id: str) -> list[dict]:
         return [t for t in self.vocational_trials.values() if t["organization_id"] == organization_id]
 
-    def get_edu_programs_for_profession(self, profession_id: str) -> List[Dict]:
+    def get_edu_programs_for_profession(self, profession_id: str) -> list[dict]:
         return [e for e in self.educational_programs.values() if e["profession_id"] == profession_id]
 
-    def get_all_trials(self) -> List[Dict]:
+    def get_all_trials(self) -> list[dict]:
         return list(self.vocational_trials.values())
 
 # Глобальный синглтон сервиса графа

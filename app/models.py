@@ -1,12 +1,13 @@
 """
 Доменные модели данных сервиса «Профессиональный навигатор».
 """
-from dataclasses import dataclass, field, asdict
-from typing import List, Optional, Dict, Any
-from datetime import datetime, timezone
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
 
 def current_utc_iso():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 @dataclass
 class DiagnosticInput:
@@ -14,12 +15,12 @@ class DiagnosticInput:
     student_name: str
     city: str
     grade: int  # 8, 9, 10, 11
-    selected_interests: List[str]  # ['математика', 'программирование', 'робототехника', ...]
-    klimov_preferences: List[str]  # ['знаковая система', 'техника', 'природа', ...]
-    holland_codes: List[str]  # ['I', 'R', 'C', ...]
-    notes: Optional[str] = ""
-    age: Optional[int] = None
-    can_travel: Optional[bool] = None
+    selected_interests: list[str]  # ['математика', 'программирование', 'робототехника', ...]
+    klimov_preferences: list[str]  # ['знаковая система', 'техника', 'природа', ...]
+    holland_codes: list[str]  # ['I', 'R', 'C', ...]
+    notes: str | None = ""
+    age: int | None = None
+    can_travel: bool | None = None
     preferred_format: str = ""
     education_level: str = ""
 
@@ -45,18 +46,19 @@ class RoadmapStep:
     stage_number: int  # 1: Знакомство, 2: Профпроба, 3: Допобразование, 4: СПО/ВУЗ + Партнер
     title: str
     description: str
-    organization_id: Optional[str]
-    organization_name: Optional[str]
-    organization_city: Optional[str]
-    organization_address: Optional[str]
+    organization_id: str | None
+    organization_name: str | None
+    organization_city: str | None
+    organization_address: str | None
     format: str  # 'онлайн', 'очно', 'лаборатория', 'экскурсия'
-    trial_id: Optional[str] = None
+    trial_id: str | None = None
     status: str = "pending"  # 'pending', 'in_progress', 'completed'
-    due_date: Optional[str] = None
+    due_date: str | None = None
     is_custom_by_counselor: bool = False
-    counselor_note: Optional[str] = None
-    options: List[Dict[str, Any]] = field(default_factory=list)
+    counselor_note: str | None = None
+    options: list[dict[str, Any]] = field(default_factory=list)
     availability: str = ""
+    previous_trials: list[dict[str,str]] = field(default_factory=list)
 
 @dataclass
 class Roadmap:
@@ -66,7 +68,7 @@ class Roadmap:
     hypothesis_id: str
     profession_id: str
     profession_title: str
-    steps: List[RoadmapStep] = field(default_factory=list)
+    steps: list[RoadmapStep] = field(default_factory=list)
     progress_percentage: int = 0
     created_at: str = field(default_factory=current_utc_iso)
 
@@ -90,6 +92,6 @@ class StudentProfile:
     name: str
     city: str
     grade: int
-    counselor_id: Optional[str] = "counselor_default"
-    hypotheses: List[CareerHypothesis] = field(default_factory=list)
+    counselor_id: str | None = "counselor_default"
+    hypotheses: list[CareerHypothesis] = field(default_factory=list)
     created_at: str = field(default_factory=current_utc_iso)
