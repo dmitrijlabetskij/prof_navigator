@@ -523,3 +523,26 @@ body {
 .dot-orange { background: var(--warning); }
 .dot-blue { background: var(--primary); }
 
+
+#holland-chips label, #diagnostic-form > label {
+  display: block;
+  margin: 10px 0;
+}
+#diagnostic-form fieldset { border: 1px solid var(--border); padding: 12px; }
+.opportunity {
+  font-size: .88rem;
+  line-height: 1.55;
+  padding: 12px;
+  margin: 8px 0;
+  background: #eff6ff;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.step-content, .hyp-title { min-width: 0; overflow-wrap: anywhere; }
+.step-meta { gap: 6px; }
+.step-meta .badge { white-space: normal; }
+@media (max-width: 480px) {
+  .hyp-header, .card-title, .step-content > div { flex-wrap: wrap; }
+  .star-btn { padding: 6px; flex: 1; }
+  .role-tab { padding-inline: 3px; }
+}
